@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>JOO AI</title>
+  <meta name="description" content="JOO AI — مساعد بسيط شغّال على جهازك: مكتبة معلومات + قواعد، من غير أي API." />
+  <meta name="theme-color" content="#070c16" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="icon" href="assets/logo.jpg" />
+  <link rel="apple-touch-icon" href="assets/logo.jpg" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="app">
+
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-mark" src="assets/logo.jpg" alt="" width="40" height="40" />
+        <div class="brand-text">
+          <h1>JOO <span>AI</span></h1>
+          <p>مساعدك، على جهازك</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="voiceToggle" class="icon-btn" type="button" aria-pressed="true" aria-label="تشغيل الصوت" title="الصوت">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.2L12 18.6V5.4L7.2 9.5H4z"/><path class="wave" d="M15.6 8.6a4.6 4.6 0 0 1 0 6.8"/><path class="wave" d="M18.1 6.1a8 8 0 0 1 0 11.8"/></svg>
+        </button>
+        <button id="clearBtn" class="icon-btn" type="button" aria-label="مسح المحادثة" title="مسح المحادثة">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V5h6v2"/><path d="M7 7l1 12h8l1-12"/><path d="M10.5 10.5v5.5M13.5 10.5v5.5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="chat" class="chat" aria-live="polite">
+      <div id="empty" class="empty">
+        <img class="empty-logo" src="assets/logo.jpg" alt="شعار JOO" width="96" height="96" />
+        <h2>أنا JOO AI</h2>
+        <p>عقلي مكتبة معلومات JOO + شوية قواعد. مش موديل كبير، ومش بخترع إجابة.</p>
+        <div class="chips" id="chips">
+          <button type="button" class="chip">ازاي أعمل امتحان؟</button>
+          <button type="button" class="chip">الإجابات ترجع إزاي؟</button>
+          <button type="button" class="chip">بكام؟</button>
+          <button type="button" class="chip">افتح التطبيق</button>
+          <button type="button" class="chip">الساعة كام؟</button>
+        </div>
+      </div>
+    </main>
+
+    <div class="composer-wrap">
+      <form id="composer" class="composer" autocomplete="off">
+        <button id="micBtn" class="mic" type="button" aria-label="اتكلم" title="اتكلم">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0"/><path d="M12 17.5V21"/></svg>
+        </button>
+        <textarea id="input" rows="1" placeholder="اكتب سؤالك…" aria-label="اكتب سؤالك" enterkeyhint="send"></textarea>
+        <button id="sendBtn" class="send" type="submit" aria-label="ابعت">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12 5 5l3.2 7L5 19l15-7z"/></svg>
+        </button>
+      </form>
+      <p class="honest-line" id="honestLine">مش موديل كبير: بجاوب من مكتبة معلومات JOO + قواعد، وبقول «مش عارف» بدل ما أخترع.</p>
+    </div>
+
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/knowledge.js"></script>
+  <script src="assets/brain.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
