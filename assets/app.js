@@ -1,5 +1,5 @@
 /* ============================================================
-   JOO AI — التطبيق (الواجهة + الذاكرة + الصوت)
+   JOO AI — التطبيق (الواجهة + الذاكرة + الصوت + وضع Gemini)
    ============================================================ */
 
 (function () {
@@ -7,9 +7,11 @@
 
   var KB = window.JOO_KNOWLEDGE || [];
   var brain = window.JooBrain.createBrain({ entries: KB });
+  var Gemini = window.JooGemini;
 
   var CHAT_KEY = 'joo.ai.chat.v1';
   var SETTINGS_KEY = 'joo.ai.settings.v1';
+  var KEY_STORE = 'joo.ai.gemini.v1';
   var MAX_MESSAGES = 200;
 
   var chatEl = document.getElementById('chat');
@@ -20,10 +22,25 @@
   var micBtn = document.getElementById('micBtn');
   var voiceBtn = document.getElementById('voiceToggle');
   var clearBtn = document.getElementById('clearBtn');
+  var settingsBtn = document.getElementById('settingsBtn');
   var toastEl = document.getElementById('toast');
   var honestEl = document.getElementById('honestLine');
 
-  var state = { messages: [], voice: true };
+  var sheet = document.getElementById('sheet');
+  var keyForm = document.getElementById('keyForm');
+  var keySaved = document.getElementById('keySaved');
+  var keyInput = document.getElementById('keyInput');
+  var keyMask = document.getElementById('keyMask');
+  var keyTestResult = document.getElementById('keyTestResult');
+  var geminiState = document.getElementById('geminiState');
+  var kbStats = document.getElementById('kbStats');
+  var modelLine = document.getElementById('modelLine');
+  var saveKeyBtn = document.getElementById('saveKey');
+  var testKeyBtn = document.getElementById('testKey');
+  var replaceKeyBtn = document.getElementById('replaceKey');
+  var deleteKeyBtn = document.getElementById('deleteKey');
+
+  var state = { messages: [], voice: true, geminiKey: '' };
   var queue = Promise.resolve();
   var typingEl = null;
   var toastTimer = null;
@@ -45,7 +62,7 @@
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch (e) {
-      // المتصفح رافض يخزّن (وضع خاص مثلًا) — التطبيق بيكمل من غير حفظ
+      // المتصفح رافض يخزّن (وضع خاص مثلًا)، التطبيق بيكمل من غير حفظ
     }
   }
 
@@ -58,11 +75,20 @@
     }
     var settings = readStore(SETTINGS_KEY, {});
     if (settings && typeof settings.voice === 'boolean') state.voice = settings.voice;
+
+    var keyed = readStore(KEY_STORE, {});
+    if (keyed && typeof keyed.key === 'string' && keyed.key.length > 10) state.geminiKey = keyed.key;
   }
 
   function save() {
     writeStore(CHAT_KEY, state.messages.slice(-MAX_MESSAGES));
     writeStore(SETTINGS_KEY, { voice: state.voice });
+  }
+
+  // المفتاح ليه مفتاح تخزين لوحده، ومش بيتكتب في أي log ولا في أي ملف
+  function saveKey(key) {
+    state.geminiKey = key || '';
+    writeStore(KEY_STORE, state.geminiKey ? { key: state.geminiKey, model: Gemini ? Gemini.MODEL : '' } : {});
   }
 
   /* ---------------- الرسم ---------------- */
@@ -73,6 +99,8 @@
     if (text != null) node.textContent = text;
     return node;
   }
+
+  var ENGINE_LABEL = { rule: 'محلي', local: 'من المكتبة', gemini: 'Gemini' };
 
   function bubbleFor(msg) {
     var row = el('div', 'msg ' + (msg.role === 'user' ? 'user' : 'bot'));
@@ -89,18 +117,16 @@
 
     var bubble = el('div', 'bubble ' + (msg.role === 'user' ? 'user' : 'bot'), msg.text);
 
-    if (msg.role === 'bot') {
-      if (msg.card && msg.card.url) {
-        var card = el('div', 'card');
-        card.appendChild(el('h3', null, msg.card.title || ''));
-        if (msg.card.desc) card.appendChild(el('p', null, msg.card.desc));
-        var link = el('a', null, msg.card.label || 'افتح');
-        link.href = msg.card.url;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        card.appendChild(link);
-        bubble.appendChild(card);
-      }
+    if (msg.role === 'bot' && msg.card && msg.card.url) {
+      var card = el('div', 'card');
+      card.appendChild(el('h3', null, msg.card.title || ''));
+      if (msg.card.desc) card.appendChild(el('p', null, msg.card.desc));
+      var link = el('a', null, msg.card.label || 'افتح');
+      link.href = msg.card.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      card.appendChild(link);
+      bubble.appendChild(card);
     }
 
     // الأرقام والمعادلات بتتقلب في صفحة عربية، فبنثبتها من الشمال لليمين
@@ -113,14 +139,20 @@
     var col = el('div', 'col');
     col.appendChild(bubble);
 
-    if (msg.role === 'bot' && msg.sources && msg.sources.length) {
-      var wrap = el('div', 'sources');
-      msg.sources.forEach(function (s) {
+    if (msg.role === 'bot') {
+      var chips = el('div', 'sources');
+      if (msg.engine) {
+        var engineChip = el('span', 'engine-chip ' + msg.engine, ENGINE_LABEL[msg.engine] || msg.engine);
+        if (msg.engine === 'gemini') engineChip.title = msg.model || 'Gemini';
+        if (msg.engine === 'local' && msg.fallback) engineChip.title = msg.fallback;
+        chips.appendChild(engineChip);
+      }
+      (msg.sources || []).forEach(function (s) {
         var chip = el('span', 'source-chip', 'من: ' + s.title);
         if (s.source) chip.title = s.source;
-        wrap.appendChild(chip);
+        chips.appendChild(chip);
       });
-      col.appendChild(wrap);
+      if (chips.childNodes.length) col.appendChild(chips);
     }
 
     row.appendChild(col);
@@ -197,9 +229,22 @@
     return arabic[0];
   }
 
+  function cleanMarkdown(text) {
+    return String(text || '')
+      .replace(/\r/g, '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/^#{1,6}\s*/gm, '')
+      .replace(/^\s*[-*]\s+/gm, '• ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
   function speak(text) {
     if (!speechOK || !state.voice) return;
-    var clean = String(text || '')
+    var clean = cleanMarkdown(text)
       .replace(/[•·]/g, '، ')
       .replace(/https?:\/\/\S+/g, '')
       .replace(/\s+/g, ' ')
@@ -223,7 +268,7 @@
     voiceBtn.classList.toggle('on', !!state.voice);
     voiceBtn.classList.toggle('off', !state.voice);
     voiceBtn.setAttribute('aria-pressed', state.voice ? 'true' : 'false');
-    voiceBtn.title = state.voice ? 'الصوت شغال — اضغط تكتمه' : 'الصوت مقفول — اضغط تشغّله';
+    voiceBtn.title = state.voice ? 'الصوت شغال، اضغط تكتمه' : 'الصوت مقفول، اضغط تشغّله';
   }
 
   voiceBtn.addEventListener('click', function () {
@@ -244,15 +289,23 @@
   var recognition = null;
   var listening = false;
 
+  var capabilityNote = '';
   if (!SR) {
     micBtn.disabled = true;
     micBtn.title = 'المتصفح ده مش بيدعم المايك';
-    honestEl.textContent += ' المتصفح ده مفيهوش مايك، اكتب عادي.';
+    capabilityNote += ' المتصفح ده مفيهوش مايك، اكتب عادي.';
   }
   if (!speechOK) {
     voiceBtn.disabled = true;
     voiceBtn.title = 'المتصفح ده مش بيدعم النطق';
-    honestEl.textContent += ' ومفيهوش صوت نطق كمان.';
+    capabilityNote += ' ومفيهوش صوت نطق كمان.';
+  }
+
+  function updateHonestLine() {
+    var base = state.geminiKey
+      ? 'بجاوب بـ Gemini، والمفتاح على الجهاز ده بس. لو الطلب فشل، برجع للمكتبة.'
+      : 'مش موديل كبير: بجاوب من مكتبة معلومات JOO + قواعد، وبقول «مش عارف» بدل ما أخترع.';
+    honestEl.textContent = base + capabilityNote;
   }
 
   function stopMic() {
@@ -356,44 +409,214 @@
     return row;
   }
 
+  function removeTyping() {
+    if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+    typingEl = null;
+  }
+
+  function finish(msg) {
+    removeTyping();
+    appendMessage(msg);
+    speak(msg.text);
+  }
+
+  /* --- سياق من المكتبة بيتقدم لـ Gemini عشان ميزوّدش ميزات مش موجودة --- */
+  function buildContext(text) {
+    if (!brain.search) return '';
+    var hits = brain.search(text, 3).filter(function (h) { return h.score >= 0.9; });
+    if (!hits.length) return '';
+    return hits.map(function (h) {
+      return '- ' + h.chunk.entry.title + ': ' + h.chunk.text;
+    }).join('\n').slice(0, 1400);
+  }
+
+  function recentHistory() {
+    return state.messages.slice(-7, -1).map(function (m) {
+      return { role: m.role, text: String(m.text || '').slice(0, 260) };
+    });
+  }
+
+  function respond(text) {
+    var local = brain.answer(text);
+
+    if (local.action === 'clear') {
+      removeTyping();
+      if (window.confirm(local.text)) clearChat();
+      else appendMessage({ role: 'bot', text: 'تمام، ممسحتهاش.', engine: 'rule', ts: Date.now() });
+      return Promise.resolve();
+    }
+
+    // القواعد المباشرة (الساعة، التاريخ، الحساب، فتح التطبيق) مبتتروحش لأي موديل
+    var deterministic = local.kind === 'calc' || local.kind === 'rule';
+
+    if (deterministic || !state.geminiKey) {
+      finish({
+        role: 'bot',
+        kind: local.kind || 'kb',
+        text: local.text,
+        sources: local.sources || [],
+        card: local.card || null,
+        engine: deterministic ? 'rule' : 'local',
+        ts: Date.now()
+      });
+      return Promise.resolve();
+    }
+
+    return Gemini.ask({
+      key: state.geminiKey,
+      question: text,
+      context: buildContext(text),
+      history: recentHistory()
+    }).then(function (res) {
+      if (res.ok) {
+        finish({
+          role: 'bot',
+          kind: 'gemini',
+          text: cleanMarkdown(res.text),
+          sources: [],
+          engine: 'gemini',
+          model: res.model,
+          ts: Date.now()
+        });
+        return;
+      }
+      finish({
+        role: 'bot',
+        kind: local.kind || 'kb',
+        text: res.note + '\nجاوبت من المكتبة المحلية:\n\n' + local.text,
+        sources: local.sources || [],
+        card: local.card || null,
+        engine: 'local',
+        fallback: res.reason,
+        ts: Date.now()
+      });
+    });
+  }
+
   function send(text) {
     appendMessage({ role: 'user', text: text, ts: Date.now() });
     typingEl = showTyping();
 
-    var delay = 280 + Math.min(520, text.length * 6);
+    var delay = 260 + Math.min(420, text.length * 5);
     queue = queue
       .then(function () { return new Promise(function (res) { setTimeout(res, delay); }); })
-      .then(function () {
-        var result = brain.answer(text);
-        if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
-        typingEl = null;
-
-        if (result.action === 'clear') {
-          var yes = window.confirm(result.text);
-          if (yes) {
-            clearChat();
-          } else {
-            appendMessage({ role: 'bot', text: 'تمام، ممسحتهاش.', ts: Date.now() });
-          }
-          return;
-        }
-
-        appendMessage({
-          role: 'bot',
-          kind: result.kind || 'kb',
-          text: result.text,
-          sources: result.sources || [],
-          card: result.card || null,
-          ts: Date.now()
-        });
-        speak(result.text);
-      })
+      .then(function () { return respond(text); })
       .catch(function () {
-        if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
-        typingEl = null;
-        appendMessage({ role: 'bot', text: 'حصلت مشكلة وأنا بجاوب. جرّب تاني.', ts: Date.now() });
+        removeTyping();
+        appendMessage({ role: 'bot', text: 'حصلت مشكلة وأنا بجاوب. جرّب تاني.', engine: 'rule', ts: Date.now() });
       });
   }
+
+  /* ---------------- الإعدادات ---------------- */
+
+  function showTestResult(kind, text) {
+    keyTestResult.hidden = false;
+    keyTestResult.className = 'test-result ' + kind;
+    keyTestResult.textContent = text;
+  }
+
+  function hideTestResult() {
+    keyTestResult.hidden = true;
+    keyTestResult.textContent = '';
+  }
+
+  function renderKeyUI() {
+    var has = !!state.geminiKey;
+    keyForm.hidden = has;
+    keySaved.hidden = !has;
+    if (has) keyMask.textContent = '••••••••' + state.geminiKey.slice(-4);
+
+    geminiState.textContent = has
+      ? 'شغال على Gemini. لو الطلب فشل، برجع للمكتبة المحلية.'
+      : 'مفيش مفتاح. JOO AI بيجاوب من المكتبة المحلية.';
+
+    kbStats.textContent = brain.stats.entries + ' معلومة، ' + brain.stats.chunks + ' جملة في المكتبة';
+
+    if (has && Gemini) {
+      modelLine.hidden = false;
+      modelLine.textContent = 'الموديل: ';
+      var modelName = document.createElement('span');
+      modelName.dir = 'ltr';
+      modelName.textContent = Gemini.MODEL;
+      modelLine.appendChild(modelName);
+    } else {
+      modelLine.hidden = true;
+      modelLine.textContent = '';
+    }
+
+    updateHonestLine();
+  }
+
+  function openSheet() {
+    renderKeyUI();
+    hideTestResult();
+    sheet.hidden = false;
+    if (!state.geminiKey) setTimeout(function () { try { keyInput.focus(); } catch (e) {} }, 120);
+  }
+
+  function closeSheet() {
+    sheet.hidden = true;
+    keyInput.value = '';
+    hideTestResult();
+  }
+
+  settingsBtn.addEventListener('click', openSheet);
+
+  sheet.addEventListener('click', function (e) {
+    var target = e.target;
+    while (target && target !== sheet) {
+      if (target.getAttribute && target.getAttribute('data-close')) { closeSheet(); return; }
+      target = target.parentNode;
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !sheet.hidden) closeSheet();
+  });
+
+  saveKeyBtn.addEventListener('click', function () {
+    var key = keyInput.value.replace(/\s+/g, '');
+    if (key.length < 20) {
+      showToast('المفتاح شكله مش كامل');
+      return;
+    }
+    saveKey(key);
+    keyInput.value = '';
+    renderKeyUI();
+    hideTestResult();
+    showToast('المفتاح اتحفظ على الجهاز ده');
+  });
+
+  replaceKeyBtn.addEventListener('click', function () {
+    keyForm.hidden = false;
+    keySaved.hidden = true;
+    hideTestResult();
+    try { keyInput.focus(); } catch (e) {}
+  });
+
+  deleteKeyBtn.addEventListener('click', function () {
+    if (!window.confirm('هتمسح مفتاح Gemini من الجهاز ده؟')) return;
+    saveKey('');
+    renderKeyUI();
+    hideTestResult();
+    showToast('المفتاح اتمسح');
+  });
+
+  testKeyBtn.addEventListener('click', function () {
+    if (!state.geminiKey) return;
+    testKeyBtn.disabled = true;
+    showTestResult('', 'بجرّب المفتاح…');
+    Gemini.ask({ key: state.geminiKey, question: 'اكتب كلمة واحدة: تمام', maxTokens: 30 })
+      .then(function (res) {
+        testKeyBtn.disabled = false;
+        if (res.ok) showTestResult('ok', 'المفتاح شغال، والموديل رد.');
+        else showTestResult('err', res.note);
+      })
+      .catch(function () {
+        testKeyBtn.disabled = false;
+        showTestResult('err', 'مش عارف أجرّب المفتاح دلوقتي.');
+      });
+  });
 
   /* ---------------- المسح ---------------- */
 
@@ -415,8 +638,7 @@
   document.getElementById('chips').addEventListener('click', function (e) {
     var chip = e.target.closest ? e.target.closest('.chip') : null;
     if (!chip) return;
-    var text = chip.textContent.trim();
-    input.value = text;
+    input.value = chip.textContent.trim();
     autosize();
     submit();
   });
@@ -433,10 +655,12 @@
   updateVoiceBtn();
   renderAll();
   autosize();
+  renderKeyUI();
 
-  // للتشخيص بس: تقدر تشوف في الكونسول إحصائيات المكتبة
+  // للتشخيص بس، من غير أي مفتاح
   window.JOO_AI = {
     stats: brain.stats,
+    mode: function () { return state.geminiKey ? 'gemini' : 'local'; },
     ask: function (q) { return brain.answer(q); }
   };
 })();

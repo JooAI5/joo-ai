@@ -26,6 +26,9 @@
         </div>
       </div>
       <div class="top-actions">
+        <button id="settingsBtn" class="icon-btn" type="button" aria-label="الإعدادات" title="الإعدادات">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l1.7-1.3-1.8-3.1-2 .8a7.6 7.6 0 0 0-2.6-1.5L14.4 3h-3.6l-.3 2.4a7.6 7.6 0 0 0-2.6 1.5l-2-.8-1.8 3.1 1.7 1.3a7.7 7.7 0 0 0 0 3L4 15.8l1.8 3.1 2-.8a7.6 7.6 0 0 0 2.6 1.5l.3 2.4h3.6l.3-2.4a7.6 7.6 0 0 0 2.6-1.5l2 .8 1.8-3.1-1.6-1.3z"/></svg>
+        </button>
         <button id="voiceToggle" class="icon-btn" type="button" aria-pressed="true" aria-label="تشغيل الصوت" title="الصوت">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.2L12 18.6V5.4L7.2 9.5H4z"/><path class="wave" d="M15.6 8.6a4.6 4.6 0 0 1 0 6.8"/><path class="wave" d="M18.1 6.1a8 8 0 0 1 0 11.8"/></svg>
         </button>
@@ -67,8 +70,58 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close="1"></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-head">
+        <h2 id="sheetTitle">الإعدادات</h2>
+        <button class="icon-btn" type="button" data-close="1" aria-label="اقفل">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <section class="setting">
+          <h3>عقل كبير (اختياري)</h3>
+          <p class="setting-sub" id="geminiState">مفيش مفتاح. JOO AI بيجاوب من المكتبة المحلية.</p>
+
+          <div id="keyForm">
+            <label class="field">
+              <span>مفتاح Gemini</span>
+              <input id="keyInput" type="password" dir="ltr" inputmode="text" autocomplete="off" spellcheck="false" placeholder="الصق المفتاح هنا" />
+            </label>
+            <div class="row">
+              <button id="saveKey" class="btn primary" type="button">احفظ المفتاح</button>
+              <a class="btn ghost" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">هات مفتاح</a>
+            </div>
+          </div>
+
+          <div id="keySaved" hidden>
+            <div class="key-row">
+              <code id="keyMask" dir="ltr">••••</code>
+              <button id="testKey" class="btn ghost" type="button">اختبر</button>
+              <button id="replaceKey" class="btn ghost" type="button">غيّر</button>
+              <button id="deleteKey" class="btn danger" type="button">امسح</button>
+            </div>
+            <p id="keyTestResult" class="test-result" hidden></p>
+          </div>
+
+          <p class="privacy">المفتاح على الجهاز ده بس، وأي حد يستخدمه يقدر يشوفه، وأسئلتك بتروح لجوجل لما يكون شغال.</p>
+        </section>
+
+        <section class="setting">
+          <h3>عن التطبيق</h3>
+          <p class="setting-sub">JOO AI v1 · <span id="kbStats">…</span></p>
+          <p class="setting-sub" id="modelLine" hidden></p>
+          <p class="setting-sub">المعلومات اللي بيعرفها انت اللي بتكتبها، في ملف <code>assets/knowledge.js</code>.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <script src="assets/knowledge.js"></script>
   <script src="assets/brain.js"></script>
+  <script src="assets/gemini.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>
